@@ -81,18 +81,39 @@ llegues a la parte correspondiente.
 
 ## Preguntas de comprobación (Sección 7 de la guía)
 
-1. El enfoque «shift left» consiste en ejecutar controles de seguridad desde el desarrollo y antes de publicar, no solo al final del ciclo.
-2. SAST analiza el código fuente; SCA analiza dependencias y paquetes usados por la aplicación; secret scanning busca credenciales expuestas.
-3. No todas las vulnerabilidades son explotables: ReportAudit usa Flask como API JSON y no renderiza Jinja2 ni expone pip como servicio.
-4. El lockfile fija las versiones exactas de todas las dependencias transitivas y permite reproducir el SBOM y las auditorías.
-5. Una dependencia transitiva se instala indirectamente a través de otra, por ejemplo Werkzeug y Jinja2 a través de Flask.
-6. CycloneDX describe los componentes y sus relaciones en un formato estándar que puede consumirse por herramientas de SCA y verificadores de Release.
-7. VEX permite declarar cuándo una vulnerabilidad conocida no afecta al producto y conserva la justificación técnica.
-8. Borrar un secreto del código no elimina su presencia histórica: hay que rotarlo y escanear todos los commits.
-9. Las políticas de rama impiden fusionar cambios sin pasar los checks obligatorios configurados como required status checks.
-10. Las huellas SHA-256 detectan alteraciones del archivo, mientras que las atestaciones Sigstore vinculan artefactos y procedencia con GitHub.
-11. Security.md debe publicar versiones soportadas, canal privado de reporte y tiempos de respuesta del proceso coordinado.
-12. El expediente combina evidencia técnica, trazabilidad y publicación verificable para demostrar cumplimiento; no sustituye la evaluación de riesgos ni la declaración UE.
+1. **Dónde vive cada parte.** Windows contiene el sistema operativo anfitrión y algunas descargas o herramientas locales; WSL2/Ubuntu contiene el proyecto, el entorno Python 3.12.3, el venv y los ejecutables exportados en `tools/`; GitHub contiene el historial, Issues, PRs, workflows, alertas y Release. Trabajo en Ubuntu porque reproduce mejor el entorno Linux del pipeline y permite ejecutar las herramientas de cadena de suministro sin diferencias de rutas o binarios propios de Windows.
+
+2. **Dependencia directa y transitiva.** Una directa aparece explícitamente en `requirements.in`; aquí son `flask==3.1.3` y `pyyaml==6.0.3`. Una transitiva es instalada por una directa y aparece en `requirements.txt` con `# via`; por ejemplo, `werkzeug==3.1.9` y `jinja2==3.1.6` llegan por Flask. Esto también se refleja en el SBOM: Flask es el componente de primer nivel y sus paquetes dependientes son componentes adicionales.
+
+3. **Source y sink.** Un *source* es el dato que entra desde fuera de confianza y un *sink* es el punto donde se usa con una operación sensible. En `/convertir`, `request.args.get("archivo", "")` recibe el nombre en `servicio.py:53`; ese dato atraviesa `convertir(archivo)` y llega a `convertir_a_pdf(nombre_archivo)` en `reporte_auditoria.py:43`. Antes era parte de un comando construido con `os.system`; ahora es validado por `NOMBRE_HTML_VALIDO` y ejecutado como lista de argumentos sin shell.
+
+4. **El caso `o'brien_ltd`.** En la versión vulnerable la consulta era `SELECT * FROM reportes WHERE cliente = '" + nombre_cliente + "'`. Si el valor era `o'brien_ltd`, el apóstrofe cerraba antes la cadena SQL y cambiaba la sintaxis: `WHERE cliente = 'o'brien_ltd'`. La consulta fallaba o se interpretaba de manera distinta según el motor. Eso demuestra inyección también sin un ataque deliberado: el dato del usuario participa como sintaxis SQL, no únicamente como valor; la corrección usa `?` y una tupla separada con el cliente.
+
+5. **Semgrep y el hook.** SonarQube Cloud y CodeQL sirven principalmente para revisar código ya enviado o analizarlo en el pipeline. El hook de Semgrep puede detectar patrones inseguros antes de que el commit entre en Git y bloquear `git commit`; aporta prevención local y rápida. Pero solo el hook no basta: puede omitirse con `--no-verify`, no protege código ya publicado ni sustitutos de GitHub, y no sustituye SAST/SCA/secret scanning centralizados.
+
+6. **Cobertura distinta de herramientas.** No es necesariamente un error: cada herramienta usa motores, reglas y productos distintos. SAST detectó flujos o patrones de código; Gitleaks detectó credenciales por patrón propio; Grype y Trivy analizaron componentes; Semgrep puede encontrar reglas específicas antes del commit. La matriz debe marcar detección real por hallazgo y no esperar que todas sean listas intercambiables. Por eso una vulnerabilidad conocida puede aparecer en Trivy y no en Semgrep, y un secreto puede aparecer en Gitleaks sin ser una vulnerabilidad de paquete.
+
+7. **Por qué no se cierran alertas cruzadas.** El PR de código corrige el fuente en `app/reporte_auditoria.py`, pero no cambia por sí solo los paquetes del SBOM ni decide qué alerta Dependabot debe cerrar. El PR de Dependabot modifica versiones transitivas/directas y crea un objeto nuevo de dependencias; no ejecuta una revisión del código ni corrige una alerta CodeQL basada en el flujo o patrón fuente/sink. Las alertas pertenecen a sistemas distintos y cada PR debe solucionar su categoría, pasar el check correspondiente y comprobar la alerta desde su propia sección.
+
+8. **Borrar frente a corregir.** Borrar una clave del código deja de exponerla en el contenido actual, pero si existió en un commit antiguo sigue recuperable desde el historial. También hay que rotarla, invalidarla o sustituirla, moverla a un gestor o a variables de entorno y activar controles que impidan volver a introducirla. Corrección real significa cambiar la fuente de configuración, revocar el valor filtrado y bloquear futuros commits o pushes.
+
+9. **VEX frente a ignorar.** «Ignorar» no deja una evidencia reutilizable ni comunica a otras herramientas por qué el hallazgo no aplica. VEX produce una declaración estructurada: producto, vulnerabilidad, estado `not_affected` y justificación. En ReportAudit se debe declarar Jinja2 como `not_affected` por `vulnerable_code_not_in_execute_path`, porque la aplicación expone una API JSON y no usa plantillas HTML; esta afirmación debe basarse en el código real y no ser una simple nota humana.
+
+10. **Qué verifica el instalador.** `scripts/instalar_herramientas.py` fija versión, detecta sistema y arquitectura, descarga el archivo y `checksums.txt` publicado por la misma Release, calcula SHA-256 y rechaza el binario si no coincide. También extrae solo el ejecutable y evita rutas de archivo manipuladas. No puede demostrar que el proveedor sea honesto, que el binario no tenga una vulnerabilidad futura, ni que el software no se haya visto comprometido antes de firmar publicamente el checksum; el incidente de Trivy en 2026 demuestra por qué pinning e integridad no sustituyen monitorización de vulnerabilidades ni verificación de procedencia.
+
+11. **Historial limpio vs. sucio.** El código actual usa `os.environ` y no contiene las credenciales; por eso `gitleaks dir app` puede estar limpio. El commit base `2286a3b23db22c7...` conserva la API key y contraseña SMTP en Git, por lo que el escaneo del historial las encuentra. Borrar líneas o añadir `.gitleaksignore` no cierra el riesgo: rotar las credenciales y eliminar o invalidar los valores filtrados sí reduce el impacto; reescribir el historial es una medida adicional operativa.
+
+12. **Ratchet y pip-audit.** pip-audit no se exigió desde la Parte G porque entonces el objetivo era aprender Semgrep y establecer controles locales sin convertir todavía la dependencia vulnerable en una puerta bloqueante. El ratchet consiste en fijar el estado limpio actual y evitar que la deuda crezca: primero se actualizó el lockfile y se obtuvo Trivy/Grype 0 para la versión corregida; después se puede exigir `SCA - pip-audit` en main. En este repositorio una mala actualización volvió a romper resolución entre Flask/Jinja2/Werkzeug, pero el ratchet impidió fusionar una versión que degradase el estado comprobado.
+
+13. **Dependabot vs. pip-audit.** Dependabot consulta fuentes de advisory y abre alertas o PRs de actualización según la política configurada. pip-audit es un check ejecutable que audita `requirements.txt` en el pipeline y puede bloquear un PR si encuentra vulnerabilidades según sus reglas y el archivo usado. Dependabot informa y prepara cambios; pip-audit decide si el estado del Pull Request cumple la puerta SCA.
+
+14. **Qué demuestra la atestación.** `gh attestation verify` demuestra que el tarball coincide con un artefacto atestigado por la identidad/proceso vinculado al repositorio y que se publicó durante el flujo registrado. No demuestra por sí solo que el código sea correcto, que no haya vulnerabilidades ni que el SBOM sea completo. SHA256SUMS detecta cambios locales, pero no vincula por sí solo el archivo con una identidad y una ejecución reproducible; una atestación aporta procedencia y trazabilidad además de integridad.
+
+15. **Divulgación privada.** El canal privado protege al investigador y al proyecto al evitar publicar una reproducción o credenciales antes de tener una corrección. Un Issue público puede convertir el hallazgo en un manual de explotación para terceros. `SECURITY.md` define versiones soportadas, canal de reporte, tiempos de respuesta, divulgación coordinada y los términos de publicación segura.
+
+16. **Scorecard Maintained 0.** Un 0 en `Maintained` no significa por sí mismo que haya una vulnerabilidad explotable: describe actividad o mantenimiento reciente según una métrica automatizada. Por eso hay que leer el contexto, fecha del último commit y el tipo de proyecto. La métrica enseña que no se puede interpretar una puntuación aislada como verdad de seguridad; se revisan el motivo, la evidencia y las demás comprobaciones.
+
+17. **Expediente frente a la respuesta B5.** Las evidencias antes imaginadas que ahora existen incluyen el SBOM CycloneDX, los escaneos antes/después, el VEX, el PR de remediación, el escaneo Gitleaks del historial, el pipeline de checks, la Release firmada y el expediente de trazabilidad. Lo que todavía no existe demostrado es una evaluación formal de riesgos completa, la documentación técnica íntegra del Anexo VII, la declaración UE de conformidad y el marcado CE.
 
 ## Backlog del laboratorio (Issues)
 
