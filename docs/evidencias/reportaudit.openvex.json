@@ -1,16 +1,16 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "https://github.com/TU-USUARIO/reportaudit-lab/vex/2026-001",
-  "author": "Nombre Apellido <tu-correo@ejemplo.com>",
-  "timestamp": "2026-10-01T10:00:00Z",
+  "@id": "https://github.com/santiloc/-reportaudit-lab/vex/2026-001",
+  "author": "Santiago Colomer Andreu <sntcolo@gmail.com>",
+  "timestamp": "2026-11-28T00:00:00Z",
   "version": 1,
   "statements": [
     {
-      "vulnerability": { "name": "CVE-XXXX-XXXXX" },
-      "products": [ { "@id": "pkg:pypi/paquete@version" } ],
+      "vulnerability": { "name": "GHSA-h75v-3vvj-5mfj" },
+      "products": [ { "@id": "pkg:pypi/jinja2@3.1.6" } ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Explica aquí, con evidencia del código, por qué la vulnerabilidad no es explotable en ReportAudit."
+      "impact_statement": "ReportAudit expone una API JSON con Flask y no renderiza plantillas Jinja2 ni acepta plantillas controladas por usuarios. Por tanto, el código vulnerable no se encuentra en la ruta de ejecución."
     }
   ]
 }

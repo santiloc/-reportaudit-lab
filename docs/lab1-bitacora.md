@@ -45,7 +45,7 @@ llegues a la parte correspondiente.
 | Dato | Valor |
 |---|---|
 | Dependencias directas (`requirements.in`) | 2: `flask==3.1.3` y `pyyaml==6.0.3` |
-| Componentes Python en el SBOM | 17 entradas PyPI, correspondientes a 9 nombres de paquete únicos en el SBOM posterior |
+| Componentes Python en el SBOM | 8 componentes PyPI en el SBOM posterior generado desde `requirements.txt` |
 | Otros componentes que aparezcan en el SBOM (si los hay) y de dónde salen | 47 componentes totales; aparecen GitHub Actions como `actions/checkout`, `SonarSource/sonarqube-scan-action` y otras acciones referenciadas por los workflows |
 | Formato y versión de especificación del SBOM (`bomFormat`, `specVersion`) | CycloneDX 1.7 |
 
@@ -62,7 +62,7 @@ llegues a la parte correspondiente.
 
 **Comparación con Dependabot** (Parte H): Sí coinciden en el conjunto vulnerable al usar las versiones antiguas: Dependabot cubre los paquetes declarados y sus actualizaciones de seguridad, mientras que Grype añade vulnerabilidades encontradas en el contenido escaneado. Dependabot agrupa propuestas de actualización para los PR; Grype aporta severidad, versión corregida y EPSS para priorizar manualmente.
 
-**Documento VEX:** El archivo [`docs/evidencias/reportaudit.openvex.json`](evidencias/reportaudit.openvex.json) existe, pero aún conserva el contenido de plantilla y no contiene declaraciones finales de ReportAudit. Se debería declarar `jinja2` como `not_affected` con la justificación `vulnerable_code_not_in_execute_path`, porque ReportAudit usa Flask como API JSON y no renderiza plantillas HTML.
+**Documento VEX:** El archivo [`docs/evidencias/reportaudit.openvex.json`](evidencias/reportaudit.openvex.json) declara Jinja2 3.1.6 como `not_affected` con la justificación `vulnerable_code_not_in_execute_path`. ReportAudit usa Flask como API JSON y no renderiza plantillas Jinja2 controladas por usuarios.
 
 ---
 
@@ -71,11 +71,11 @@ llegues a la parte correspondiente.
 | Medida | Antes | Después |
 |---|---|---|
 | Hallazgos de Semgrep en `app/` | Los hallazgos sembrados no quedaron registrados en un artefacto local | Pendiente de publicar captura o salida ejecutada en el repositorio |
-| Alertas abiertas de CodeQL (Security → Code scanning) | Hallazgos introducidos en la línea base | Corregidos tras el remedia PR; confirmar 0 alertas abiertas en Security → Code scanning |
-| Vulnerabilidades en SonarQube Cloud (rama main) | Hallazgos asociados a la línea base insegura | Rama corregida; confirmar el conteo final en SonarQube Cloud |
-| Security Hotspots por revisar en SonarQube Cloud | Hotspots sin revisar | 0 hotspots pendientes si se completó su revisión en el PR de auditoría |
-| Vulnerabilidades de Grype sobre el SBOM | 19 entradas en `grype-antes.txt`: 1 alta, 11 medias y 1 baja según Grype/Trivy; varias entradas pueden compartir CVE o paquete | El artefacto `grypedespues.txt` permanece sin actualizar y muestra todavía las versiones antiguas; no se considera una comprobación posterior válida |
-| Alertas abiertas de Dependabot | Alertas con propuestas para Flask, Jinja2, Werkzeug y pip | 0 vulnerabilidades conocidas en `trivy-despues.txt` con `requirements.txt` actualizado; confirmar el estado final de Dependabot en GitHub |
+| Alertas abiertas de CodeQL (Security → Code scanning) | Hallazgos introducidos en la línea base | 4 alertas CodeQL aparecen como `Fixed`; 0 alertas CodeQL abiertas |
+| Vulnerabilidades en SonarQube Cloud (rama main) | Hallazgos asociados a la línea base insegura | Pendiente de capturar el conteo final de vulnerabilidades en SonarQube Cloud |
+| Security Hotspots por revisar en SonarQube Cloud | Hotspots sin revisar | Pendiente de capturar el estado final de hotspots en SonarQube Cloud |
+| Vulnerabilidades de Grype sobre el SBOM | 19 entradas en `grype-antes.txt`: 1 alta, 11 medias y 1 baja según Grype/Trivy; varias entradas pueden compartir CVE o paquete | 0 vulnerabilidades en `grypedespues.txt` tras escanear el SBOM posterior generado desde `requirements.txt` |
+| Alertas abiertas de Dependabot | Alertas con propuestas para Flask, Jinja2, Werkzeug y pip | 0 alertas Dependabot abiertas |
 
 ---
 
@@ -144,16 +144,16 @@ llegues a la parte correspondiente.
 ### P. Puertas obligatorias en main
 | Check | ¿Exigido en main? | Resultado en el PR de prueba (test/puerta-sca) |
 |---|---|---|
-| SAST - SonarQube Cloud | Sí, required status check | Debió pasar tras completar el remedia; confirmar el check final en el PR de prueba |
-| SAST - CodeQL | Sí, required status check | Debió pasar sin nuevas alertas; confirmar el check final en el PR de prueba |
-| SCA - pip-audit | Sí, required status check | El PR falló al conservar versiones antiguas o conflictos: `ResolutionImpossible` por Flask/Jinja2/Werkzeug/pip. Después se actualizó el lockfile y el check quedó limpio |
-| Secretos - Gitleaks | Sí, required status check | Debió rechazar secretos o fallar al detectar la credencial de prueba; confirmar el resultado final en el PR de prueba |
+| SAST - SonarQube Cloud | Sí, required status check | Pendiente de adjuntar el resultado final del PR de prueba |
+| SAST - CodeQL | Sí, required status check | 0 alertas CodeQL abiertas; las 4 alertas antiguas aparecen como `Fixed` |
+| SCA - pip-audit | Sí, required status check | PR #25 cerrado y no fusionado; pip-audit quedó rojo con `ResolutionImpossible` al intentar resolver versiones incompatibles de Flask/Jinja2/Werkzeug/pip |
+| Secretos - Gitleaks | Sí, required status check | Pendiente de adjuntar el resultado final del PR de prueba |
 ### Q. Divulgación coordinada (simulacro)
-- Informe recibido de (usuario de GitHub): Enrique / Enrique Del (según la captura del borrador de aviso)
-- Identificador del borrador de aviso (GHSA-…): Pendiente de confirmar en la captura; no aparece el identificador completo en las evidencias locales
-- Severidad y vector CVSS: CVSS 7.5/10, HIGH; ataque de red, complejidad baja, sin privilegios ni interacción de usuario (CVSS:3.1/AV:N/AC:L/PR:N/UI:N)
-- CWE: CWE-89, Inyección SQL; también la captura muestra una debilidad de neutralización de elementos especiales usada en comandos SQL
-- Versiones afectadas / versión corregida: versiones anteriores a ReportAudit 1.0.0 / ReportAudit 1.0.0
+- Informe recibido de (usuario de GitHub): Enrique Del (`EnriqueBDeL`, según el colaborador y el borrador de aviso)
+- Identificador del borrador de aviso (GHSA-…): `GHSA-mr93-23w9-987c`, borrador privado sin publicar
+- Severidad y vector CVSS: CVSS 7.5/10, HIGH; ataque de red, complejidad baja, sin privilegios ni interacción de usuario (`CVSS:3.1/AV:N/AC:L/PR:N/UI:N`)
+- CWE: CWE-89, inyección SQL mediante el parámetro `cliente` de `/reportes`
+- Versiones afectadas / versión corregida: todas las versiones anteriores a ReportAudit 1.0.0 / ReportAudit 1.0.0; no se solicitó CVE ni se publicó el aviso
 ### R. Versión 1.0.0 verificable
 | Comprobación | Comando | Resultado |
 |---|---|---|
